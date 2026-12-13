@@ -25,3 +25,33 @@ def get_event(event_id: int):
         if event["id"] == event_id:
             return event
     raise HTTPException(status_code=404, detail="Мероприятие не найдено")
+
+CLUBS = [
+    {"id": 1, "name": "IT-клуб", "description": "Доклады и практики по разработке"},
+    {"id": 2, "name": "Шахматный клуб", "description": "Турниры и разборы партий"},
+    {"id": 3, "name": "Киноклуб", "description": "Просмотры и обсуждения фильмов"},
+]
+
+ROOMS = [
+    {"id": 1, "name": "Аудитория 203", "building": "Главный корпус", "capacity": 60},
+    {"id": 2, "name": "Аудитория 311", "building": "Главный корпус", "capacity": 30},
+    {"id": 3, "name": "Актовый зал", "building": "Корпус 2", "capacity": 200},
+]
+
+
+@app.get("/api/clubs")
+def list_clubs():
+    return CLUBS
+
+
+@app.get("/api/clubs/{club_id}")
+def get_club(club_id: int):
+    for club in CLUBS:
+        if club["id"] == club_id:
+            return club
+    raise HTTPException(status_code=404, detail="Клуб не найден")
+
+
+@app.get("/api/rooms")
+def list_rooms():
+    return ROOMS
