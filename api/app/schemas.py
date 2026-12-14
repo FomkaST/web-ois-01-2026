@@ -1,9 +1,17 @@
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class Club(BaseModel):
-    id: int
-    name: str
+    id: int = Field(examples=[4])
+    name: str = Field(examples=["Клуб робототехники"])
+
+
+class ClubCreate(BaseModel):
+    """Данные для создания и переименования клуба."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=2, max_length=100, examples=["Клуб робототехники"])
 
 
 class Room(BaseModel):
