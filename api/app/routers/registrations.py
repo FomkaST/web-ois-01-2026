@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 
 from app.auth import CurrentUser, ensure_can_manage
 from app.db import SessionDep, violated_constraint
@@ -82,3 +83,33 @@ def list_participants(event_id: int, user: CurrentUser, session: SessionDep):
         {"user_id": u.id, "full_name": u.full_name, "email": u.email, "created_at": r.created_at}
         for r, u in rows
     ]
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        404: {"model": ErrorResponse, "description": "Мероприятия или активной записи нет"},
+        409: {"model": ErrorResponse, "description": "Мероприятие уже началось (BR-5)"},
+    },
+    summary="Отменить свою запись",
+)
+def cancel_my_registration(event_id: int, user: CurrentUser, session: SessionDep):
+    """BR-5: запись отменяют до начала мероприятия. Строка не удаляется: статус
+    становится ``cancelled``, место освобождается сразу."""
+    registration = session.scalars(
+        select(Registration)
+        .where(
+            Registration.event_id == event_id,
+            Registration.user_id == user.id,
+            Registration.status == "active",
+        )
+        .options(joinedload(Registration.event))
+    ).first()
+    if registration is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Активной записи нет")
+    if registration.event.starts_at <= datetime.now(timezone.utc):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Мероприятие уже началось, запись не отменить")
+    registration.status = "cancelled"
+    session.commit()

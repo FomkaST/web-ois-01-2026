@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Request, HTTPException, status, Depends
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.models import User, AuthSession, Club
@@ -14,7 +15,7 @@ def get_current_user(request: Request, session: SessionDep) -> User:
         auth = session.scalars(select(AuthSession).where(
             AuthSession.token_hash == token_digest(token),
             AuthSession.expires_at > datetime.now(timezone.utc)
-        )).first()
+        ).options(joinedload(AuthSession.user))).first()
         if auth is not None and auth.user.is_active:
             return auth.user
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Нужно войти в систему")
