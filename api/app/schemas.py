@@ -48,7 +48,10 @@ class EventUpdate(BaseModel):
 
 
 class EventRead(EventBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
+    free_seats: int = Field(description="Сколько мест осталось: лимит минус активные записи", examples=[38])
 
 
 class EventPage(BaseModel):
@@ -60,3 +63,12 @@ class EventPage(BaseModel):
 
 class ErrorResponse(BaseModel):
     detail: str = Field(examples=["Мероприятие не найдено"])
+
+
+class RegistrationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: int
+    user_id: int
+    status: str

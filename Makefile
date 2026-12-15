@@ -54,4 +54,4 @@ db-drop:
 db-seed:
 	docker compose exec api python -m app.seed
 
-db-reset: db-drop db-schema db-seed
+db-reset: db-drop migrate db-seed
