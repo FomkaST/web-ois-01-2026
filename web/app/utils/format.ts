@@ -19,3 +19,26 @@ export function seatsLabel(free: number): string {
   const word = { one: 'место', few: 'места', many: 'мест', other: 'места' }[plural.select(free)] ?? 'мест'
   return `осталось ${free} ${word}`
 }
+
+const tomskParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+export function toTomskFields(iso: string): { date: string, time: string } {
+  const p = Object.fromEntries(tomskParts.formatToParts(new Date(iso)).map(x => [x.type, x.value]))
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }
+}
+
+export function fromTomskFields(date: string, time: string): string {
+  return `${date}T${time}:00+07:00`
+}
+
+const dateTime = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: TIME_ZONE, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+})
+
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso))
+}

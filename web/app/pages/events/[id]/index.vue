@@ -3,6 +3,7 @@ import type { EventItem } from '~/types/api'
 
 const route = useRoute()
 const config = useRuntimeConfig()
+const user = useUser()
 
 const { data: event, error, refresh } = await useFetch<EventItem>(() => `/api/events/${route.params.id}`)
 
@@ -66,5 +67,11 @@ useSeoMeta({
     <p class="event__description">{{ event.description }}</p>
 
     <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+
+    <p v-if="canManage(user, event)" class="event__manage">
+      <NuxtLink class="button button--ghost" :to="`/events/${event.id}/edit`">Изменить</NuxtLink>
+    </p>
+
+    <ParticipantsList v-if="canManage(user, event)" :event-id="event.id" />
   </article>
 </template>

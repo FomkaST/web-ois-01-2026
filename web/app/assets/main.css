@@ -110,3 +110,10 @@ a.button { display: inline-block; text-decoration: none; }
   display: inline-block; margin: 0 0 16px; padding: 4px 12px; border-radius: 999px;
   background: #fdeee6; color: var(--warn); font-weight: 600;
 }
+.event__manage { margin-top: 16px; }
+.participants { margin-top: 32px; }
+.participants h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.participants__list { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 6px; }
+.participants__list li { padding-left: 4px; }
+.participants__time { margin-left: 12px; color: var(--muted); font-size: 0.875rem; }
+small.form__error, small.form__hint { font-size: 0.875rem; }
