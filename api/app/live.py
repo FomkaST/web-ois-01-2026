@@ -16,15 +16,23 @@ logger= logging.getLogger("app.live")
 LISTEN_DSN = make_url(DATABASE_URL).set(drivername="postgresql").render_as_string(hide_password=False)
 
 def notify_seats(session: Session, event_id: int) -> None:
-    free = session.scalar(select(FREE_SEATS).where(Event.id == event_id))
-    payload = json.dumps({"event_id": event_id, "free_seats": free})
+    """Сообщение «места или статус мероприятия изменились».
+
+    pg_notify выполняется в той же транзакции, что и изменение: уведомление уйдёт
+    только после COMMIT, а при откате не уйдёт совсем.
+    """
+    row = session.execute(select(Event.status, FREE_SEATS).where(Event.id == event_id)).one_or_none()
+    if row is None:
+        return
+    status, free = row
+    payload = json.dumps({"event_id": event_id, "free_seats": free, "status": status})
     session.execute(select(func.pg_notify(CHANNEL, payload)))
 
 def seats_snapshot(session: Session) -> list[dict]:
     rows = session.execute(
         select(Event.id, FREE_SEATS).where(Event.status == "published", Event.starts_at > func.now())
     ).all()
-    return [{"event_id": event_id, "free_seats": free} for event_id, free in rows]
+    return [{"event_id": event_id, "free_seats": free, "status": "published"} for event_id, free in rows]
 
 @dataclass(eq=False)
 class Subscription:
@@ -71,3 +79,46 @@ class SeatsHub:
                 await asyncio.sleep(2)
 
 hub = SeatsHub()
+
+
+class ViewersHub:
+    """Сколько зрителей сейчас смотрит каждое мероприятие.
+
+    Счётчик живёт в памяти ОДНОГО процесса API: это просто число открытых потоков
+    в этом процессе. Если процессов несколько, у каждого свой счётчик (см. docs/hw-08.md).
+    """
+
+    def __init__(self) -> None:
+        self._viewers: dict[int, set[Subscription]] = {}
+
+    def count(self, event_id: int) -> int:
+        return len(self._viewers.get(event_id, ()))
+
+    def join(self, event_id: int) -> Subscription:
+        subscription = Subscription()
+        self._viewers.setdefault(event_id, set()).add(subscription)
+        self._broadcast(event_id)
+        return subscription
+
+    def leave(self, event_id: int, subscription: Subscription) -> None:
+        subscriptions = self._viewers.get(event_id)
+        if subscriptions is None:
+            return
+        subscriptions.discard(subscription)
+        if not subscriptions:
+            del self._viewers[event_id]
+        else:
+            self._broadcast(event_id)
+
+    def _broadcast(self, event_id: int) -> None:
+        """Всем зрителям этого мероприятия — новое число."""
+        payload = json.dumps({"event_id": event_id, "viewers": self.count(event_id)})
+        for subscription in list(self._viewers.get(event_id, ())):
+            try:
+                subscription.queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                subscription.dropped = True
+                self._viewers[event_id].discard(subscription)
+
+
+viewers = ViewersHub()

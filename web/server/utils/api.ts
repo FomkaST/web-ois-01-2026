@@ -38,3 +38,49 @@ export function idParam(event: H3Event, name = 'id'): string {
     return value
 }
 
+export async function streamApi(event: H3Event, path: string) {
+    const { apiInternalUrl } = useRuntimeConfig(event)
+    const cookie = getRequestHeader(event, 'cookie')
+
+    // браузер ушёл: обрываем и запрос к API, тогда API видит отключение и убирает зрителя
+    const controller = new AbortController()
+    event.node.res.on('close', () => controller.abort())
+
+    let response: Response
+    try {
+        response = await fetch(new URL(path, apiInternalUrl), {
+            headers: { accept: 'text/event-stream', ...(cookie ? { cookie } : {}) },
+            signal: controller.signal,
+        })
+    }
+    catch {
+        throw createError({ status: 502, statusText: 'Bad Gateway' })
+    }
+
+    setResponseStatus(event, response.status)
+    setResponseHeaders(event, {
+        'content-type': response.headers.get('content-type') ?? 'text/event-stream',
+        'cache-control': 'no-cache',
+        'x-accel-buffering': 'no', // nginx не должен копить поток в буфере
+    })
+    if (!response.body) return null
+
+    const reader = response.body.getReader()
+    return new ReadableStream<Uint8Array>({
+        async pull(stream) {
+            try {
+                const { done, value } = await reader.read()
+                if (done) stream.close()
+                else stream.enqueue(value)
+            }
+            catch {
+                // API оборвал поток или упал: закрываем ответ браузеру, EventSource увидит ошибку
+                // и покажет «переподключаемся», а после возвращения API получит свежий снимок
+                stream.close()
+            }
+        },
+        cancel() {
+            controller.abort()
+        },
+    })
+}

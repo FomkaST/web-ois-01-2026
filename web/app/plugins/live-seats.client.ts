@@ -1,21 +1,28 @@
 import type { SeatsUpdate } from '~/types/api'
 
 export default defineNuxtPlugin(() => {
-    const live = useLiveSeats()
+  const seats = useLiveSeats()
+  const statuses = useLiveStatuses()
+  const connection = useLiveConnection()
 
-    onNuxtReady(() => {
-        const source = new EventSource('/api/live/seats')
-
-        source.addEventListener('snapshot', (message) => {
-            console.log('!!!! snap', JSON.parse(message.data))
-            const items: SeatsUpdate[] = JSON.parse(message.data)
-            live.value = Object.fromEntries(items.map(item => [item.event_id, item.free_seats]))
-        })
-
-        source.addEventListener('seats', (message) => {
-            console.log('!!!! seats', JSON.parse(message.data))
-            const { event_id, free_seats }: SeatsUpdate = JSON.parse(message.data)
-            live.value[event_id] = free_seats
-        })
-    })
+  onNuxtReady(() => {
+    connectLive(
+      '/bff/live/seats',
+      {
+        // снимок: после подключения (и после возвращения скрытой вкладки) числа берём целиком
+        snapshot(message) {
+          const items: SeatsUpdate[] = JSON.parse(message.data)
+          seats.value = Object.fromEntries(items.map(item => [item.event_id, item.free_seats]))
+          statuses.value = Object.fromEntries(items.map(item => [item.event_id, item.status]))
+        },
+        // одно изменение: записались, отменили, поменяли лимит, опубликовали, отклонили
+        seats(message) {
+          const { event_id, free_seats, status }: SeatsUpdate = JSON.parse(message.data)
+          seats.value[event_id] = free_seats
+          statuses.value[event_id] = status
+        },
+      },
+      state => (connection.value = state),
+    )
+  })
 })

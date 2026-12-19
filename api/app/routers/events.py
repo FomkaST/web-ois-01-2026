@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, with_expression
 
+from app.live import notify_seats
 from app.auth import CurrentUser,  OptionalUser, can_manage, ensure_can_manage
 from app.db import SessionDep, violated_constraint
 from app.models import FREE_SEATS, Club, Event, Room
@@ -157,8 +158,11 @@ def update_event(event_id: int, payload: EventUpdate, user: CurrentUser, session
         errors = exc.errors(include_url=False, include_context=False, include_input=False)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, errors) from exc
     check_business_rules(session, checked, event_id=event_id)
+    capacity_changed = checked["capacity"] != event.capacity
     for name, value in checked.items():
         setattr(event, name, value)
+    if capacity_changed:
+        notify_seats(session, event_id)
     commit_or_409(session)
     return load_for_read(session, event_id)
 

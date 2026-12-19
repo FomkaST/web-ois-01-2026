@@ -3,6 +3,7 @@ import type { EventItem } from '~/types/api'
 
 const route = useRoute()
 const config = useRuntimeConfig()
+const connection = useLiveConnection()
 
 const { data: event, error, refresh } = await useFetch<EventItem>(() => `/api/events/${route.params.id}`)
 
@@ -21,6 +22,19 @@ const STATUS: Record<string, string> = {
   rejected: 'Отклонено',
   cancelled: 'Отменено',
 }
+
+// Статус мог измениться уже после загрузки страницы (отменили, отклонили, опубликовали)
+const status = useEventStatus(() => event.value ?? { id: 0, status: 'pending' })
+
+// Связь пропала и вернулась (в том числе после скрытой вкладки): страницу мероприятия обновляем,
+// потому что поток шлёт снимок только по опубликованным мероприятиям
+let wasOnline = false
+watch(connection, (now, before) => {
+  if (now === 'online') {
+    if (wasOnline && before === 'reconnecting') refresh()
+    wasOnline = true
+  }
+})
 
 const when = computed(() =>
     event.value ? `${formatDate(event.value.starts_at)}, ${formatTimeRange(event.value.starts_at, event.value.ends_at)}` : '',
@@ -59,10 +73,15 @@ useSeoMeta({
       <dd>{{ event.room?.name }}, {{ event.room?.building }}</dd>
       <dt>Места</dt>
       <dd><SeatsLabel :event="event" show-capacity /></dd>
+      <template v-if="status === 'published'">
+        <dt>Сейчас смотрят</dt>
+        <dd><ViewersLabel :key="event.id" :event-id="event.id" /></dd>
+      </template>
     </dl>
 
     <p class="event__description">{{ event.description }}</p>
 
-    <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+    <RegisterButton v-if="status === 'published'" :event="event" @changed="refresh()" />
+    <p v-else class="event__status" role="status">{{ STATUS[status] ?? 'Запись закрыта' }}</p>
   </article>
 </template>
